@@ -1,0 +1,2903 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Lux Report" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Lux Measurement Report 照度與光譜量測報告產生器</title>
+
+  <!-- jsPDF, PDF.js & Tesseract.js OCR -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --primary: #0f172a;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --success: #059669;
+      --radius: 14px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--primary);
+      color: #fff;
+      padding: calc(12px + var(--safe-top)) 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+      touch-action: manipulation;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-light {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-soft {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bfdbfe;
+    }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: var(--danger);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 16px 16px calc(130px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 580px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="date"],
+    textarea,
+    select {
+      width: 100%;
+      font-family: inherit;
+      font-size: 15px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+    }
+
+    /* Page Sync Banner */
+    .page-sync-banner {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      color: #475569;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .page-sync-banner strong {
+      color: var(--primary);
+    }
+
+    /* Base Plan Touch & Click Pin Viewer */
+    .plan-viewport {
+      position: relative;
+      width: 100%;
+      height: 230px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .plan-viewport:active {
+      cursor: grabbing;
+    }
+
+    .plan-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    .plan-stage img {
+      display: block;
+      pointer-events: none;
+      max-width: none;
+    }
+
+    .plan-pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: grab;
+      touch-action: none;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 4;
+    }
+    .plan-pin:active {
+      cursor: grabbing;
+    }
+    .plan-pin.dragging {
+      opacity: 0.9;
+    }
+    .plan-pin svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .plan-pin-label {
+      margin-top: 1px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.2;
+      padding: 2px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      border: 1px solid #fff;
+    }
+
+    .plan-controls {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      display: flex;
+      gap: 4px;
+      z-index: 5;
+    }
+
+    .plan-controls button {
+      padding: 5px 9px;
+      font-size: 13px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #fff;
+      border-radius: 8px;
+    }
+
+    /* Page Header */
+    .obs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .obs-badge {
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+    }
+
+    /* Photo Layout Modes */
+    .layout-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 10px 0 8px;
+      padding: 8px 10px;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .layout-pills {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .layout-pill {
+      padding: 5px 9px;
+      font-size: 12px;
+      border-radius: 7px;
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .layout-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .photo-stage {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+      min-height: 180px;
+    }
+
+    .photo-stage.layout-1 {
+      grid-template-columns: 1fr;
+    }
+
+    .photo-stage.layout-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .photo-stage.layout-3-main {
+      grid-template-columns: 1.35fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+
+    .photo-stage.layout-3-main .photo-slot:first-child {
+      grid-row: span 2;
+    }
+
+    .photo-stage.layout-4 {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+
+    .photo-slot {
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      aspect-ratio: 4 / 3;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .photo-stage.layout-3-main .photo-slot:first-child {
+      aspect-ratio: auto;
+      min-height: 220px;
+    }
+
+    .photo-slot:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+    }
+
+    .photo-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #ffffff;
+    }
+
+    .photo-slot-badge {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .photo-slot-hint {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    /* Measurement Result Card (PDF Page 2 Style) */
+    .result-box {
+      margin-top: 14px;
+      border: 1.5px solid #93c5fd;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .result-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: 0.3px;
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .result-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .metric-card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .metric-card.is-error {
+      border-color: #fca5a5;
+      background: #fef2f2;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .metric-value-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .metric-input {
+      font-size: 16px !important;
+      font-weight: 700;
+      padding: 6px 8px !important;
+      border-radius: 7px !important;
+    }
+
+    .metric-card.is-error .metric-input {
+      color: var(--danger);
+      border-color: #f87171;
+      background: #fff;
+    }
+
+    .ocr-status {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #fff;
+      width: 100%;
+      max-width: 520px;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      max-height: 92dvh;
+    }
+
+    .modal-head {
+      padding: 14px 16px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-foot {
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    /* Interactive Photo Crop / Zoom Viewfinder */
+    .crop-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #020617;
+      border-radius: 12px;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .crop-viewport:active {
+      cursor: grabbing;
+    }
+
+    .crop-viewport img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      pointer-events: none;
+      max-width: none;
+    }
+
+    .crop-guide {
+      position: absolute;
+      inset: 10%;
+      border: 1.5px dashed rgba(255, 255, 255, 0.7);
+      border-radius: 8px;
+      pointer-events: none;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32);
+    }
+
+    .crop-guide-label {
+      position: absolute;
+      top: -22px;
+      left: 0;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    }
+
+    .zoom-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .zoom-slider-row input[type="range"] {
+      flex: 1;
+    }
+
+    /* Bottom Sticky Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px calc(18px + var(--safe-bottom));
+      display: flex;
+      justify-content: center;
+    }
+
+    .bottom-bar .inner {
+      width: 100%;
+      max-width: 860px;
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 8px;
+    }
+
+    .bottom-bar button {
+      padding: 11px 10px;
+      font-size: 13.5px;
+    }
+
+    /* Toast & Message Box */
+    #toast {
+      position: fixed;
+      bottom: calc(88px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 23, 42, 0.94);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 100;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden-input {
+      display: none;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(29, 78, 216, 0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      display: inline-block;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      Lux Measurement Report
+    </h1>
+    <div class="header-actions">
+      <button type="button" class="btn-light btn-sm" id="btnResetAll">清空重設</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Page 1: Project Setup & Optional Base Plan -->
+    <section class="card">
+      <div class="card-title">
+        <span>Page 1 — Project &amp; Base Plan 設定</span>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          Project Name 專案名稱
+          <input type="text" id="projectName" placeholder="輸入 Project Name（自動同步至每頁）" />
+        </label>
+        <label class="field">
+          Date 日期
+          <input type="date" id="projectDate" />
+        </label>
+      </div>
+
+      <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13px;font-weight:700;color:#334155;">匯入底圖 Base Plan（可選不匯入，支援圖片或 PDF）</div>
+            <div id="basePlanStatus" style="font-size:12px;color:var(--muted);margin-top:2px;">
+              尚未匯入底圖。匯入後可於各量測頁點擊標記位置、拖曳與縮放。
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn-outline btn-sm" id="btnUploadPlan">本機匯入底圖</button>
+            <button type="button" class="btn-danger btn-sm" id="btnClearPlan" style="display:none;">移除底圖</button>
+          </div>
+        </div>
+        <input type="file" id="basePlanInput" class="hidden-input" accept="image/*,application/pdf,.pdf" />
+      </div>
+    </section>
+
+    <!-- Measurement Pages Container -->
+    <div id="pagesContainer" style="display:flex;flex-direction:column;gap:16px;"></div>
+  </main>
+
+  <!-- Sticky Bottom Bar -->
+  <div class="bottom-bar">
+    <div class="inner">
+      <button type="button" class="btn-outline" id="btnAddPage">＋ 新增一頁</button>
+      <button type="button" class="btn-primary" id="btnExportPdf">匯出 PDF</button>
+    </div>
+  </div>
+
+  <!-- Photo Crop & Zoom Modal (拍照後縮放/調整位置確定後放置) -->
+  <div class="modal-backdrop" id="cropModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>調整相片縮放與位置（對準光譜儀數值）</span>
+        <button type="button" class="btn-light btn-sm" id="btnCloseCropModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="crop-viewport" id="cropViewport">
+          <img id="cropPreviewImg" alt="Crop Preview" />
+          <div class="crop-guide">
+            <span class="crop-guide-label">建議將 Illuminance / CCT / Ra 對準框內</span>
+          </div>
+        </div>
+        <div class="zoom-slider-row">
+          <span>縮放</span>
+          <input type="range" id="cropZoomRange" min="0.3" max="4" step="0.02" value="1" />
+          <button type="button" class="btn-outline btn-sm" id="btnResetCrop">重設</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);text-align:center;">
+          單指拖曳移動位置，雙指捏合或拉動滑桿縮放；確定後將自動放置並執行 OCR 辨識。
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-outline" id="btnCancelCrop">取消</button>
+        <button type="button" class="btn-primary" id="btnConfirmCrop">確定放置並 OCR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Existing Photo Action Modal (點擊已有照片可刪除或編輯) -->
+  <div class="modal-backdrop" id="photoActionModal">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <span>編輯或刪除已放置相片</span>
+        <button type="button" class="btn-light btn-sm" id="btnClosePhotoAction">✕</button>
+      </div>
+      <div class="modal-body">
+        <img id="actionThumbPreview" style="width:100%;max-height:200px;object-fit:contain;background:#ffffff;border-radius:10px;" alt="Selected Photo" />
+        <button type="button" class="btn-outline" id="btnEditPhotoCrop" style="width:100%;">調整縮放與位置（重新裁切）</button>
+        <button type="button" class="btn-soft" id="btnRetakeThisPhoto" style="width:100%;">重拍 / 替換此張相片</button>
+        <button type="button" class="btn-soft" id="btnRunOcrOnThisPhoto" style="width:100%;">使用此張相片重新 OCR 抓取數據</button>
+        <button type="button" class="btn-danger" id="btnDeleteThisPhoto" style="width:100%;">刪除此張相片</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Reset Modal (No browser confirm()) -->
+  <div class="modal-backdrop" id="confirmResetModal">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-head">
+        <span>確認清空重設</span>
+        <button type="button" class="btn-light btn-sm" id="btnCloseConfirmReset">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0;font-size:14px;color:#334155;">確定要清空所有專案名稱、底圖、量測頁面與相片資料並重新開始嗎？此動作無法復原。</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-outline" id="btnCancelReset">取消</button>
+        <button type="button" class="btn-danger" id="btnConfirmReset">確定清空</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'lux_measurement_report_v1';
+
+      let state = {
+        projectName: '',
+        date: new Date().toISOString().slice(0, 10),
+        basePlan: null,
+        pages: []
+      };
+
+      // Active Crop Modal Context
+      let cropCtx = {
+        pageIdx: 0,
+        photoIdx: null, // null = append new photo, number = replace/edit existing
+        rawDataUrl: '',
+        transform: { x: 0, y: 0, scale: 1 },
+        imgNaturalW: 1,
+        imgNaturalH: 1
+      };
+
+      // Active Photo Action Modal Context
+      let actionCtx = {
+        pageIdx: 0,
+        photoIdx: 0
+      };
+
+      function showToast(msg, duration = 2600) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), duration);
+      }
+
+      function createDefaultPage() {
+        return {
+          id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          pageNo: 0, // assigned on render
+          location: '',
+          area: '',
+          pointLabel: '',
+          layout: 'auto',
+          photos: [],
+          ocrStatus: 'idle',
+          metrics: {
+            illuminance: '',
+            cct: '',
+            ra: ''
+          },
+          planView: {
+            x: 0,
+            y: 0,
+            scale: 1,
+            pinX: null,
+            pinY: null,
+            locked: false
+          }
+        };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.warn('LocalStorage quota warning:', e);
+          showToast('提醒：照片數量較多，瀏覽器快取已滿，建議立即匯出 PDF');
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state = Object.assign(state, parsed);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+        if (!Array.isArray(state.pages) || state.pages.length === 0) {
+          state.pages = [createDefaultPage()];
+        }
+      }
+
+      // ===== File to DataURL (Image & PDF support) =====
+      async function pdfFirstPageToDataUrl(file, scale = 1.8) {
+        if (!window.pdfjsLib) {
+          throw new Error('PDF.js 尚未載入完成');
+        }
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const page = await pdf.getPage(1);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        return canvas.toDataURL('image/jpeg', 0.88);
+      }
+
+      function compressImageFile(file, maxDim = 1600, quality = 0.85) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                  h = Math.round((h * maxDim) / w);
+                  w = maxDim;
+                } else {
+                  w = Math.round((w * maxDim) / h);
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function fileToDataUrl(file) {
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+        if (isPdf) {
+          return await pdfFirstPageToDataUrl(file, 1.8);
+        }
+        return await compressImageFile(file, 1600, 0.85);
+      }
+
+      // ===== Interactive Photo Crop & Zoom Modal Logic =====
+      const cropModal = document.getElementById('cropModal');
+      const cropViewport = document.getElementById('cropViewport');
+      const cropPreviewImg = document.getElementById('cropPreviewImg');
+      const cropZoomRange = document.getElementById('cropZoomRange');
+
+      function applyCropTransform() {
+        const { x, y, scale } = cropCtx.transform;
+        cropPreviewImg.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        cropZoomRange.value = Math.min(4, Math.max(0.3, scale)).toFixed(2);
+      }
+
+      function fitCropImageToViewport(reset = true) {
+        const vw = cropViewport.clientWidth || 360;
+        const vh = cropViewport.clientHeight || 270;
+        const iw = cropCtx.imgNaturalW || 400;
+        const ih = cropCtx.imgNaturalH || 300;
+        if (reset) {
+          const s = Math.min(vw / iw, vh / ih);
+          cropCtx.transform = {
+            scale: s,
+            x: (vw - iw * s) / 2,
+            y: (vh - ih * s) / 2
+          };
+        }
+        applyCropTransform();
+      }
+
+      function openCropModal(pageIdx, rawDataUrl, photoIdx = null, existingTransform = null) {
+        cropCtx.pageIdx = pageIdx;
+        cropCtx.photoIdx = photoIdx;
+        cropCtx.rawDataUrl = rawDataUrl;
+
+        cropModal.classList.add('open');
+        cropPreviewImg.onload = () => {
+          cropCtx.imgNaturalW = cropPreviewImg.naturalWidth;
+          cropCtx.imgNaturalH = cropPreviewImg.naturalHeight;
+          if (existingTransform) {
+            cropCtx.transform = { ...existingTransform };
+            applyCropTransform();
+          } else {
+            fitCropImageToViewport(true);
+          }
+        };
+        cropPreviewImg.src = rawDataUrl;
+      }
+
+      function renderCroppedCanvasDataUrl() {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const vw = cropViewport.clientWidth || 360;
+            const vh = cropViewport.clientHeight || 270;
+            const outW = 1000;
+            const outH = 750;
+            const ratio = outW / vw;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = outW;
+            canvas.height = outH;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, outW, outH);
+
+            ctx.save();
+            ctx.scale(ratio, ratio);
+            ctx.translate(cropCtx.transform.x, cropCtx.transform.y);
+            ctx.scale(cropCtx.transform.scale, cropCtx.transform.scale);
+            ctx.drawImage(img, 0, 0);
+            ctx.restore();
+
+            resolve(canvas.toDataURL('image/jpeg', 0.9));
+          };
+          img.src = cropCtx.rawDataUrl;
+        });
+      }
+
+      // Crop Viewport Pan & Pinch Zoom Gestures
+      (function initCropGestures() {
+        let dragging = false;
+        let sx = 0, sy = 0;
+        let pinchDist = 0, pinchScale = 1, pinchCenter = { x: 0, y: 0 };
+
+        cropViewport.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            dragging = true;
+            sx = e.touches[0].clientX - cropCtx.transform.x;
+            sy = e.touches[0].clientY - cropCtx.transform.y;
+          } else if (e.touches.length === 2) {
+            dragging = false;
+            pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            pinchScale = cropCtx.transform.scale;
+            const rect = cropViewport.getBoundingClientRect();
+            pinchCenter = {
+              x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left,
+              y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top
+            };
+          }
+        }, { passive: true });
+
+        cropViewport.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1 && dragging) {
+            cropCtx.transform.x = e.touches[0].clientX - sx;
+            cropCtx.transform.y = e.touches[0].clientY - sy;
+            applyCropTransform();
+          } else if (e.touches.length === 2 && pinchDist > 0) {
+            const dist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            const nextScale = Math.min(5, Math.max(0.2, pinchScale * (dist / pinchDist)));
+            const r = nextScale / cropCtx.transform.scale;
+            cropCtx.transform.x = pinchCenter.x - (pinchCenter.x - cropCtx.transform.x) * r;
+            cropCtx.transform.y = pinchCenter.y - (pinchCenter.y - cropCtx.transform.y) * r;
+            cropCtx.transform.scale = nextScale;
+            applyCropTransform();
+          }
+        }, { passive: true });
+
+        cropViewport.addEventListener('touchend', () => {
+          dragging = false;
+          pinchDist = 0;
+        });
+
+        cropViewport.addEventListener('mousedown', (e) => {
+          dragging = true;
+          sx = e.clientX - cropCtx.transform.x;
+          sy = e.clientY - cropCtx.transform.y;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging) return;
+          cropCtx.transform.x = e.clientX - sx;
+          cropCtx.transform.y = e.clientY - sy;
+          applyCropTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+          dragging = false;
+        });
+
+        cropViewport.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const rect = cropViewport.getBoundingClientRect();
+          const cx = e.clientX - rect.left;
+          const cy = e.clientY - rect.top;
+          const factor = e.deltaY < 0 ? 1.1 : 0.91;
+          const nextScale = Math.min(5, Math.max(0.2, cropCtx.transform.scale * factor));
+          const r = nextScale / cropCtx.transform.scale;
+          cropCtx.transform.x = cx - (cx - cropCtx.transform.x) * r;
+          cropCtx.transform.y = cy - (cy - cropCtx.transform.y) * r;
+          cropCtx.transform.scale = nextScale;
+          applyCropTransform();
+        }, { passive: false });
+
+        cropZoomRange.addEventListener('input', (e) => {
+          const vw = cropViewport.clientWidth || 360;
+          const vh = cropViewport.clientHeight || 270;
+          const cx = vw / 2;
+          const cy = vh / 2;
+          const nextScale = parseFloat(e.target.value);
+          const r = nextScale / cropCtx.transform.scale;
+          cropCtx.transform.x = cx - (cx - cropCtx.transform.x) * r;
+          cropCtx.transform.y = cy - (cy - cropCtx.transform.y) * r;
+          cropCtx.transform.scale = nextScale;
+          applyCropTransform();
+        });
+
+        document.getElementById('btnResetCrop').addEventListener('click', () => fitCropImageToViewport(true));
+        document.getElementById('btnCloseCropModal').addEventListener('click', () => cropModal.classList.remove('open'));
+        document.getElementById('btnCancelCrop').addEventListener('click', () => cropModal.classList.remove('open'));
+
+        document.getElementById('btnConfirmCrop').addEventListener('click', async () => {
+          const croppedDataUrl = await renderCroppedCanvasDataUrl();
+          const page = state.pages[cropCtx.pageIdx];
+          if (!page) return;
+
+          const photoObj = {
+            rawDataUrl: cropCtx.rawDataUrl,
+            croppedDataUrl,
+            transform: { ...cropCtx.transform }
+          };
+
+          if (cropCtx.photoIdx !== null && page.photos[cropCtx.photoIdx]) {
+            page.photos[cropCtx.photoIdx] = photoObj;
+          } else {
+            page.photos.push(photoObj);
+          }
+
+          cropModal.classList.remove('open');
+          saveState();
+          render();
+
+          // Automatically run OCR on the placed photo
+          await runOcrForPage(cropCtx.pageIdx, croppedDataUrl);
+        });
+      })();
+
+      // ===== Real Spectrometer OCR via Tesseract.js =====
+      function preprocessForOcr(dataUrl) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            // Upscale more aggressively — LCD digits benefit from higher resolution
+            const scale = 2.2;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const d = imgData.data;
+            const n = d.length / 4;
+
+            // Convert to grayscale + collect histogram for auto-contrast
+            const grays = new Uint8Array(n);
+            const hist = new Array(256).fill(0);
+            for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+              const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+              grays[p] = g;
+              hist[g]++;
+            }
+
+            // Percentile stretch (ignore extreme 1.5% tails) — better for uneven LCD glare
+            let cum = 0;
+            let lo = 0, hi = 255;
+            const loTarget = n * 0.015;
+            const hiTarget = n * 0.985;
+            for (let v = 0; v < 256; v++) {
+              cum += hist[v];
+              if (cum >= loTarget && lo === 0) lo = v;
+              if (cum >= hiTarget) { hi = v; break; }
+            }
+            if (hi <= lo) { lo = 40; hi = 220; }
+            const range = hi - lo || 1;
+
+            for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+              let g = grays[p];
+              // Stretch then mild extra contrast around midtones (LCD text)
+              g = Math.min(255, Math.max(0, ((g - lo) / range) * 255));
+              g = Math.min(255, Math.max(0, (g - 128) * 1.45 + 128));
+              // Soft binarize-ish boost: push dark text darker, light bg lighter
+              if (g < 110) g = Math.max(0, g - 25);
+              else if (g > 165) g = Math.min(255, g + 30);
+              d[i] = d[i + 1] = d[i + 2] = g;
+            }
+            ctx.putImageData(imgData, 0, 0);
+            resolve(canvas.toDataURL('image/png'));
+          };
+          img.onerror = () => resolve(dataUrl);
+          img.src = dataUrl;
+        });
+      }
+
+      function parseSpectrometerText(rawText) {
+        // Normalize common LCD / Tesseract misreads on spectrometer screens
+        let cleaned = (rawText || '')
+          .replace(/[|]/g, '1')
+          .replace(/(?<=\d)[Oo](?=\d)/g, '0')
+          .replace(/(?<=\.)[Oo]/g, '0')
+          .replace(/[Oo](?=\.\d)/g, '0')
+          // R6-R10 often becomes peRIO / ReRIO / R6—R10 / pe-RIO
+          .replace(/\b(?:pe|re|r[eé])[\s\-–—~_.]*r?i?o\b/gi, 'R6-R10')
+          .replace(/\br\s*[68]\s*[\-–—~_.]\s*r\s*1[o0]/gi, 'R6-R10')
+          .replace(/\br\s*6\s*[\-–—~_.]\s*r\s*10\b/gi, 'R6-R10')
+          // Illuminance variants
+          .replace(/\b(?:l|i|1)?ll?uminance\b/gi, 'Illuminance')
+          .replace(/\bwuminance\b/gi, 'Illuminance')
+          .replace(/\bcM\b/g, 'Illuminance')
+          // E(lx) / E(x) / E(Ix)
+          .replace(/E\s*\(\s*[lI1]?[xX]\s*\)/g, 'E(lx)')
+          .replace(/E\s*\(\s*[lI1]x\s*\)/gi, 'E(lx)')
+          // CCT variants
+          .replace(/CCT\s*[\(\[]?\s*[Kk]\s*[\)\]]?/g, 'CCT(K)')
+          .replace(/CCTIK\)/gi, 'CCT(K)')
+          // Unify decimal separators in number lists: "97.8,98.2.97.0" -> commas
+          .replace(/(\d{1,3})[.,](\d)\s*[,.]\s*(?=\d)/g, '$1.$2, ');
+
+        const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const fullText = lines.join('\n');
+        // Also a compact form without newlines for flexible matching
+        const compact = fullText.replace(/\s+/g, ' ');
+
+        let illuminance = 'ERROR';
+        let cct = 'ERROR';
+        let ra = 'ERROR';
+
+        function pickFloat(str, min, max) {
+          const v = parseFloat(str);
+          if (isNaN(v)) return null;
+          if (min != null && v < min) return null;
+          if (max != null && v > max) return null;
+          return v;
+        }
+
+        // 1. Illuminance E(lx) — number is almost always on the right of the row
+        //    Accept: Illuminance ... 417.15 | E(lx) 417.15 | luminance E(x) 417.15
+        const illPatterns = [
+          /(?:Illuminance|E\s*\(\s*lx\s*\))[^\d\n]{0,40}(\d{1,6}(?:\.\d+)?)/i,
+          /(?:Illuminance|luminance|E\s*\(\s*[lI1]?x\s*\))[^\d\n]{0,40}(\d{1,6}(?:\.\d+)?)/i,
+          /\bE\s*\(\s*lx\s*\)\s*[:=\s]*(\d{1,6}(?:\.\d+)?)/i,
+          // Fallback: a line that mentions lx / illuminance and has a plausible lux value
+        ];
+        for (const re of illPatterns) {
+          const m = fullText.match(re) || compact.match(re);
+          if (m) {
+            const v = pickFloat(m[1], 0.1, 500000);
+            if (v != null) {
+              illuminance = `${v} lx`;
+              break;
+            }
+          }
+        }
+        if (illuminance === 'ERROR') {
+          for (const line of lines) {
+            if (/illum|lumin|\blx\b|E\s*\(/i.test(line)) {
+              const nums = line.match(/\d{1,6}(?:\.\d+)?/g) || [];
+              for (const n of nums) {
+                const v = pickFloat(n, 1, 200000);
+                // Prefer values that look like measured lux (not page numbers etc.)
+                if (v != null && (v >= 10 || String(n).includes('.'))) {
+                  illuminance = `${v} lx`;
+                  break;
+                }
+              }
+            }
+            if (illuminance !== 'ERROR') break;
+          }
+        }
+
+        // 2. CCT(K)
+        const cctPatterns = [
+          /(?:CCT\s*\(\s*K\s*\)|CCT)[^\d\n]{0,30}(\d{3,5}(?:\.\d+)?)/i,
+          /\bCCT\b[^\d\n]{0,20}(\d{3,5})/i
+        ];
+        for (const re of cctPatterns) {
+          const m = fullText.match(re) || compact.match(re);
+          if (m) {
+            const v = pickFloat(m[1], 1000, 25000);
+            if (v != null) {
+              cct = `${Math.round(v)} K`;
+              break;
+            }
+          }
+        }
+
+        // 3. Ra / CRI — prefer standalone "Ra 98.1", avoid grabbing from R6-R10 line
+        const raPatterns = [
+          /(?:^|\n|\b)Ra\b[^\d\n]{0,20}(\d{1,3}(?:\.\d+)?)/im,
+          /\bCRI\s*\(?\s*Ra\s*\)?[^\d\n]{0,20}(\d{1,3}(?:\.\d+)?)/i,
+          /\bRa\s*[:=\s]+(\d{1,3}(?:\.\d+)?)/i
+        ];
+        for (const re of raPatterns) {
+          const m = fullText.match(re);
+          if (m) {
+            const v = pickFloat(m[1], 1, 100);
+            if (v != null) {
+              ra = `Ra ${v.toFixed(1)}`;
+              break;
+            }
+          }
+        }
+        // If still missing, scan lines that are mostly "Ra xx.x" without many other numbers
+        if (ra === 'ERROR') {
+          for (const line of lines) {
+            if (/\bRa\b/i.test(line) && !/R6|R10|R\s*6/i.test(line)) {
+              const nums = line.match(/\d{1,3}(?:\.\d+)?/g) || [];
+              for (const n of nums) {
+                const v = pickFloat(n, 1, 100);
+                if (v != null) {
+                  ra = `Ra ${v.toFixed(1)}`;
+                  break;
+                }
+              }
+            }
+            if (ra !== 'ERROR') break;
+          }
+        }
+
+        return { illuminance, cct, ra };
+      }
+
+      async function runOcrForPage(pageIdx, imageDataUrl) {
+        const page = state.pages[pageIdx];
+        if (!page || !imageDataUrl) return;
+
+        page.ocrStatus = 'running';
+        render();
+
+        try {
+          if (!window.Tesseract) {
+            throw new Error('Tesseract.js OCR 引擎未載入');
+          }
+          const processedUrl = await preprocessForOcr(imageDataUrl);
+          // PSM 6 = assume a single uniform block of text (spectrometer table rows)
+          const result = await Tesseract.recognize(processedUrl, 'eng', {
+            tessedit_pageseg_mode: '6'
+          });
+          const text = result && result.data ? result.data.text : '';
+          console.log('OCR raw text:', text);
+          const parsed = parseSpectrometerText(text);
+          page.metrics = {
+            illuminance: parsed.illuminance,
+            cct: parsed.cct,
+            ra: parsed.ra
+          };
+          page.ocrStatus = 'done';
+          saveState();
+          render();
+
+          const hasError = Object.values(parsed).some((v) => v === 'ERROR');
+          if (hasError) {
+            showToast('OCR 完成：部分欄位未抓到已標示為 ERROR，可手動修正');
+          } else {
+            showToast('OCR 成功抓取光譜儀數據！');
+          }
+        } catch (err) {
+          console.error('OCR Error:', err);
+          page.metrics = {
+            illuminance: 'ERROR',
+            cct: 'ERROR',
+            ra: 'ERROR'
+          };
+          page.ocrStatus = 'done';
+          saveState();
+          render();
+          showToast('OCR 辨識失敗，已顯示 ERROR');
+        }
+      }
+
+      // ===== Base Plan Interactive Pan, Zoom & Click-to-Pin =====
+      // locked = freeze pan/zoom of Key Plan; pins can still be placed / dragged
+      function bindInteractiveBasePlan(viewportEl, stageEl, imgEl, page) {
+        if (!page.planView) {
+          page.planView = { x: 0, y: 0, scale: 1, pinX: null, pinY: null, locked: false };
+        }
+        if (typeof page.planView.locked !== 'boolean') page.planView.locked = false;
+
+        function updatePinElement() {
+          let pinEl = stageEl.querySelector('.plan-pin');
+          if (page.planView.pinX !== null && page.planView.pinY !== null && imgEl.naturalWidth) {
+            const lxText = (page.metrics && page.metrics.illuminance)
+              ? String(page.metrics.illuminance).replace(/\s*lx\s*/i, '').trim()
+              : '';
+            const labelHtml = lxText
+              ? `<span class="plan-pin-label">${lxText} lx</span>`
+              : `<span class="plan-pin-label">P${(state.pages.indexOf(page) + 1) || ''}</span>`;
+            if (!pinEl) {
+              pinEl = document.createElement('div');
+              pinEl.className = 'plan-pin';
+              stageEl.appendChild(pinEl);
+            }
+            pinEl.innerHTML = `<svg viewBox="0 0 24 24" fill="#dc2626" stroke="#ffffff" stroke-width="2"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>${labelHtml}`;
+            pinEl.style.left = `${page.planView.pinX * imgEl.naturalWidth}px`;
+            pinEl.style.top = `${page.planView.pinY * imgEl.naturalHeight}px`;
+            pinEl.style.transform = `translate(-50%, -100%) scale(${1 / Math.max(page.planView.scale, 0.2)})`;
+            pinEl.style.transformOrigin = '50% 100%';
+            bindPinDrag(pinEl);
+          } else if (pinEl) {
+            pinEl.remove();
+          }
+        }
+
+        function applyTransform() {
+          const { x, y, scale } = page.planView;
+          stageEl.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+          updatePinElement();
+        }
+
+        imgEl.onload = () => {
+          if (page.planView.x === 0 && page.planView.y === 0 && page.planView.scale === 1) {
+            const vw = viewportEl.clientWidth || 320;
+            const vh = viewportEl.clientHeight || 230;
+            const s = Math.min(vw / imgEl.naturalWidth, vh / imgEl.naturalHeight);
+            page.planView.scale = s;
+            page.planView.x = (vw - imgEl.naturalWidth * s) / 2;
+            page.planView.y = (vh - imgEl.naturalHeight * s) / 2;
+            saveState();
+          }
+          applyTransform();
+        };
+        if (imgEl.complete) applyTransform();
+
+        let mapDragging = false;
+        let pinDragging = false;
+        let pointerActive = false; // true after pointer down on this viewport
+        let movedDist = 0;
+        let startX = 0, startY = 0;
+        let downClientX = 0, downClientY = 0;
+        let pinchDist = 0, pinchScale = 1, pinchCenter = { x: 0, y: 0 };
+
+        function clientToNorm(clientX, clientY) {
+          if (!imgEl.naturalWidth || !imgEl.naturalHeight) return null;
+          const rect = viewportEl.getBoundingClientRect();
+          const vx = clientX - rect.left;
+          const vy = clientY - rect.top;
+          const imgX = (vx - page.planView.x) / page.planView.scale;
+          const imgY = (vy - page.planView.y) / page.planView.scale;
+          if (imgX < 0 || imgX > imgEl.naturalWidth || imgY < 0 || imgY > imgEl.naturalHeight) return null;
+          return {
+            pinX: imgX / imgEl.naturalWidth,
+            pinY: imgY / imgEl.naturalHeight
+          };
+        }
+
+        function placePinAtClientCoords(clientX, clientY) {
+          const n = clientToNorm(clientX, clientY);
+          if (!n) return;
+          page.planView.pinX = n.pinX;
+          page.planView.pinY = n.pinY;
+          updatePinElement();
+          saveState();
+          showToast('已標記量測點位置');
+        }
+
+        function bindPinDrag(pinEl) {
+          if (pinEl._pinBound) return;
+          pinEl._pinBound = true;
+
+          const onPinDown = (clientX, clientY, isTouch) => {
+            pinDragging = true;
+            mapDragging = false;
+            pointerActive = false; // pin owns the gesture; don't also place on up
+            movedDist = 0;
+            downClientX = clientX;
+            downClientY = clientY;
+            pinEl.classList.add('dragging');
+          };
+
+          pinEl.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            e.stopPropagation();
+            onPinDown(e.touches[0].clientX, e.touches[0].clientY, true);
+          }, { passive: true });
+
+          pinEl.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onPinDown(e.clientX, e.clientY, false);
+          });
+        }
+
+        viewportEl.addEventListener('touchstart', (e) => {
+          if (e.target.closest('.plan-controls')) return;
+          if (e.target.closest('.plan-pin')) return; // pin handles itself
+          if (e.touches.length === 1) {
+            // When locked: still allow tap-to-place pin, but not pan
+            pointerActive = true;
+            mapDragging = !page.planView.locked;
+            pinDragging = false;
+            movedDist = 0;
+            downClientX = e.touches[0].clientX;
+            downClientY = e.touches[0].clientY;
+            startX = downClientX - page.planView.x;
+            startY = downClientY - page.planView.y;
+          } else if (e.touches.length === 2) {
+            if (page.planView.locked) return;
+            mapDragging = false;
+            movedDist = 999;
+            pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            pinchScale = page.planView.scale;
+            const rect = viewportEl.getBoundingClientRect();
+            pinchCenter = {
+              x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left,
+              y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top
+            };
+          }
+        }, { passive: true });
+
+        viewportEl.addEventListener('touchmove', (e) => {
+          if (pinDragging && e.touches.length === 1) {
+            movedDist = Math.hypot(e.touches[0].clientX - downClientX, e.touches[0].clientY - downClientY);
+            const n = clientToNorm(e.touches[0].clientX, e.touches[0].clientY);
+            if (n) {
+              page.planView.pinX = n.pinX;
+              page.planView.pinY = n.pinY;
+              updatePinElement();
+            }
+            return;
+          }
+          if (page.planView.locked) return;
+          if (e.touches.length === 1 && mapDragging) {
+            movedDist = Math.hypot(e.touches[0].clientX - downClientX, e.touches[0].clientY - downClientY);
+            page.planView.x = e.touches[0].clientX - startX;
+            page.planView.y = e.touches[0].clientY - startY;
+            applyTransform();
+          } else if (e.touches.length === 2 && pinchDist > 0) {
+            const dist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            const nextScale = Math.min(8, Math.max(0.15, pinchScale * (dist / pinchDist)));
+            const r = nextScale / page.planView.scale;
+            page.planView.x = pinchCenter.x - (pinchCenter.x - page.planView.x) * r;
+            page.planView.y = pinchCenter.y - (pinchCenter.y - page.planView.y) * r;
+            page.planView.scale = nextScale;
+            applyTransform();
+          }
+        }, { passive: true });
+
+        viewportEl.addEventListener('touchend', (e) => {
+          if (pinDragging) {
+            pinDragging = false;
+            const pinEl = stageEl.querySelector('.plan-pin');
+            if (pinEl) pinEl.classList.remove('dragging');
+            saveState();
+            if (movedDist >= 6) showToast('已移動標記點');
+            return;
+          }
+          // Tap to place/reposition pin (works even when locked)
+          if (pointerActive && movedDist < 8) {
+            placePinAtClientCoords(downClientX, downClientY);
+          }
+          pointerActive = false;
+          mapDragging = false;
+          pinchDist = 0;
+          saveState();
+        });
+
+        viewportEl.addEventListener('mousedown', (e) => {
+          if (e.target.closest('.plan-controls')) return;
+          if (e.target.closest('.plan-pin')) return;
+          pointerActive = true;
+          mapDragging = !page.planView.locked;
+          pinDragging = false;
+          movedDist = 0;
+          downClientX = e.clientX;
+          downClientY = e.clientY;
+          startX = downClientX - page.planView.x;
+          startY = downClientY - page.planView.y;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (pinDragging) {
+            movedDist = Math.hypot(e.clientX - downClientX, e.clientY - downClientY);
+            const n = clientToNorm(e.clientX, e.clientY);
+            if (n) {
+              page.planView.pinX = n.pinX;
+              page.planView.pinY = n.pinY;
+              updatePinElement();
+            }
+            return;
+          }
+          if (!mapDragging || page.planView.locked) return;
+          movedDist = Math.hypot(e.clientX - downClientX, e.clientY - downClientY);
+          page.planView.x = e.clientX - startX;
+          page.planView.y = e.clientY - startY;
+          applyTransform();
+        });
+
+        window.addEventListener('mouseup', (e) => {
+          if (pinDragging) {
+            pinDragging = false;
+            const pinEl = stageEl.querySelector('.plan-pin');
+            if (pinEl) pinEl.classList.remove('dragging');
+            saveState();
+            if (movedDist >= 6) showToast('已移動標記點');
+            return;
+          }
+          if (!mapDragging && movedDist === 0 && !page.planView.locked) {
+            // nothing
+          }
+          // Click to place pin even when locked (if not panning)
+          if (pointerActive && movedDist < 6) {
+            placePinAtClientCoords(e.clientX, e.clientY);
+          }
+          pointerActive = false;
+          mapDragging = false;
+          saveState();
+        });
+
+        viewportEl.addEventListener('wheel', (e) => {
+          if (page.planView.locked) return;
+          e.preventDefault();
+          const rect = viewportEl.getBoundingClientRect();
+          const cx = e.clientX - rect.left;
+          const cy = e.clientY - rect.top;
+          const factor = e.deltaY < 0 ? 1.12 : 0.9;
+          const nextScale = Math.min(8, Math.max(0.15, page.planView.scale * factor));
+          const r = nextScale / page.planView.scale;
+          page.planView.x = cx - (cx - page.planView.x) * r;
+          page.planView.y = cy - (cy - page.planView.y) * r;
+          page.planView.scale = nextScale;
+          applyTransform();
+          saveState();
+        }, { passive: false });
+
+        return {
+          zoomBy(factor) {
+            if (page.planView.locked) return;
+            const vw = viewportEl.clientWidth || 320;
+            const vh = viewportEl.clientHeight || 230;
+            const cx = vw / 2;
+            const cy = vh / 2;
+            const nextScale = Math.min(8, Math.max(0.15, page.planView.scale * factor));
+            const r = nextScale / page.planView.scale;
+            page.planView.x = cx - (cx - page.planView.x) * r;
+            page.planView.y = cy - (cy - page.planView.y) * r;
+            page.planView.scale = nextScale;
+            applyTransform();
+            saveState();
+          },
+          resetView() {
+            if (page.planView.locked) return;
+            const vw = viewportEl.clientWidth || 320;
+            const vh = viewportEl.clientHeight || 230;
+            const s = Math.min(vw / (imgEl.naturalWidth || 1), vh / (imgEl.naturalHeight || 1));
+            page.planView.scale = s;
+            page.planView.x = (vw - imgEl.naturalWidth * s) / 2;
+            page.planView.y = (vh - imgEl.naturalHeight * s) / 2;
+            applyTransform();
+            saveState();
+          }
+        };
+      }
+
+      // ===== Render Main UI =====
+      function getEffectiveLayoutClass(page) {
+        const count = (page.photos || []).length;
+        if (page.layout && page.layout !== 'auto') return page.layout;
+        if (count <= 1) return 'layout-1';
+        if (count === 2) return 'layout-2';
+        if (count === 3) return 'layout-3-main';
+        return 'layout-4';
+      }
+
+      function render() {
+        document.getElementById('projectName').value = state.projectName || '';
+        document.getElementById('projectDate').value = state.date || '';
+
+
+        // Base Plan status
+        const planStatus = document.getElementById('basePlanStatus');
+        const btnClearPlan = document.getElementById('btnClearPlan');
+        if (state.basePlan) {
+          planStatus.textContent = '已匯入底圖（下方各量測頁可直接點擊底圖標記量測位置，並拖曳/縮放）。';
+          btnClearPlan.style.display = 'inline-flex';
+        } else {
+          planStatus.textContent = '尚未匯入底圖。匯入後可於各量測頁點擊標記位置、拖曳與縮放。';
+          btnClearPlan.style.display = 'none';
+        }
+
+        const container = document.getElementById('pagesContainer');
+        container.innerHTML = '';
+
+        state.pages.forEach((page, pIdx) => {
+          const card = document.createElement('section');
+          card.className = 'card';
+
+          const effectiveLayout = getEffectiveLayoutClass(page);
+          const m = page.metrics || { illuminance: '', cct: '', ra: '' };
+          const isErr = (val) => String(val || '').trim().toUpperCase() === 'ERROR';
+
+          page.pageNo = pIdx + 1;
+          card.innerHTML = `
+            <div class="obs-header">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="obs-badge">第 ${pIdx + 1} 頁 / 共 ${state.pages.length} 頁</span>
+              </div>
+              <button type="button" class="btn-danger btn-sm btn-del-page">刪除此頁</button>
+            </div>
+
+            <div class="page-sync-banner">
+              <span>Project: <strong>${escapeHtml(state.projectName || '（未填寫專案名稱）')}</strong></span>
+              <span>Date: <strong>${escapeHtml(state.date || '—')}</strong></span>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+              <label class="field">
+                Location 位置
+                <input type="text" class="inp-location" placeholder="例如：Lobby / Corridor A" />
+              </label>
+              <label class="field">
+                Area 區域
+                <input type="text" class="inp-area" placeholder="例如：Zone 1 / 開放辦公區" />
+              </label>
+            </div>
+
+            <!-- Camera / Photo Capture & Layout Area -->
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:700;color:#334155;">光譜儀 / 現場量測相片（拍照後可縮放調整位置）</span>
+              </div>
+
+              <input type="file" class="hidden-input inp-camera" accept="image/*" capture="environment" />
+              <input type="file" class="hidden-input inp-gallery" accept="image/*,application/pdf,.pdf" />
+
+              ${page.photos.length === 0 ? `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+                  <button type="button" class="btn-primary btn-take-photo" style="padding:13px 10px;">
+                    📷 相機拍照
+                  </button>
+                  <button type="button" class="btn-outline btn-pick-gallery" style="padding:13px 10px;">
+                    🖼️ 相簿匯入
+                  </button>
+                </div>
+              ` : `
+                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn-outline btn-sm btn-retake-latest">🔄 重拍 / 替換</button>
+                  <button type="button" class="btn-soft btn-sm btn-take-photo">📷 拍照增加相片</button>
+                  <button type="button" class="btn-outline btn-sm btn-pick-gallery">＋ 相簿增加相片</button>
+                </div>
+
+                ${page.photos.length > 1 ? `
+                  <div class="layout-toolbar">
+                    <span style="font-size:12px;font-weight:700;color:#475569;">自訂相片排版：</span>
+                    <div class="layout-pills">
+                      <button type="button" class="layout-pill ${page.layout === 'auto' ? 'active' : ''}" data-layout="auto">自動</button>
+                      <button type="button" class="layout-pill ${page.layout === 'layout-1' ? 'active' : ''}" data-layout="layout-1">單欄大圖</button>
+                      <button type="button" class="layout-pill ${page.layout === 'layout-2' ? 'active' : ''}" data-layout="layout-2">左右並排</button>
+                      <button type="button" class="layout-pill ${page.layout === 'layout-3-main' ? 'active' : ''}" data-layout="layout-3-main">左主右副</button>
+                      <button type="button" class="layout-pill ${page.layout === 'layout-4' ? 'active' : ''}" data-layout="layout-4">四宮格</button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <div class="photo-stage ${effectiveLayout}"></div>
+              `}
+            </div>
+
+            <!-- Measurement Result & OCR Section -->
+            <div class="result-box">
+              <div class="result-header">
+                <span class="result-title">Measurement Result（OCR 抓取光譜儀數據）</span>
+                <button type="button" class="btn-soft btn-sm btn-run-ocr" ${page.photos.length === 0 ? 'disabled' : ''}>
+                  🔍 OCR 重新抓取
+                </button>
+              </div>
+
+              ${page.ocrStatus === 'running' ? `
+                <div class="ocr-status"><span class="spinner"></span> 正在辨識相片中的 Illuminance / CCT / Ra 數據...</div>
+              ` : ''}
+
+              <div class="result-grid" style="margin-top:8px;">
+                <div class="metric-card ${isErr(m.illuminance) ? 'is-error' : ''}">
+                  <div class="metric-label">
+                    <span>Illuminance E(lx)</span>
+                    <span style="font-size:11px;">範例: 417.15 lx</span>
+                  </div>
+                  <div class="metric-value-row">
+                    <input type="text" class="metric-input inp-m-ill" placeholder="等待 OCR 或輸入" />
+                  </div>
+                </div>
+
+                <div class="metric-card ${isErr(m.cct) ? 'is-error' : ''}">
+                  <div class="metric-label">
+                    <span>CCT (K)</span>
+                    <span style="font-size:11px;">範例: 3086 K</span>
+                  </div>
+                  <div class="metric-value-row">
+                    <input type="text" class="metric-input inp-m-cct" placeholder="等待 OCR 或輸入" />
+                  </div>
+                </div>
+
+                <div class="metric-card ${isErr(m.ra) ? 'is-error' : ''}">
+                  <div class="metric-label">
+                    <span>CRI (Ra)</span>
+                    <span style="font-size:11px;">範例: Ra 98.1</span>
+                  </div>
+                  <div class="metric-value-row">
+                    <input type="text" class="metric-input inp-m-ra" placeholder="等待 OCR 或輸入" />
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- Key Plan: click to place pin only; shows lx -->
+            ${state.basePlan ? `
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+                  <span style="font-size:13px;font-weight:700;color:#334155;">Key Plan 標記（點擊底圖放置量測點，標記會顯示本頁 Illuminance）</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn-sm btn-toggle-lock ${(page.planView && page.planView.locked) ? 'btn-danger' : 'btn-soft'}">
+                      ${(page.planView && page.planView.locked) ? '🔒 底圖已鎖定' : '🔓 底圖未鎖定'}
+                    </button>
+                    <button type="button" class="btn-outline btn-sm btn-clear-pin">清除標記點</button>
+                    <button type="button" class="btn-outline btn-sm btn-zoom-in" ${(page.planView && page.planView.locked) ? 'disabled' : ''}>＋</button>
+                    <button type="button" class="btn-outline btn-sm btn-zoom-out" ${(page.planView && page.planView.locked) ? 'disabled' : ''}>－</button>
+                    <button type="button" class="btn-outline btn-sm btn-zoom-reset" ${(page.planView && page.planView.locked) ? 'disabled' : ''}>重設視圖</button>
+                  </div>
+                </div>
+                <div class="plan-viewport" style="height:260px;${(page.planView && page.planView.locked) ? 'outline:2px solid #f59e0b;' : ''}">
+                  <div class="plan-stage">
+                    <img src="${state.basePlan}" alt="Base Plan" />
+                  </div>
+                </div>
+                <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+                  ${(page.planView && page.planView.locked)
+                    ? '底圖已鎖定（不可平移/縮放）。仍可點擊或拖曳標記點調整位置。'
+                    : '未鎖定：可拖曳/縮放底圖；點擊放置標記，拖曳標記可移動。放好底圖視角後建議鎖定。'}
+                </div>
+              </div>
+            ` : ''}
+          `;
+
+          // Bind Location / Area
+          const inpLoc = card.querySelector('.inp-location');
+          const inpArea = card.querySelector('.inp-area');
+          if (inpLoc) {
+            inpLoc.value = page.location || page.pointLabel || '';
+            inpLoc.addEventListener('input', (e) => {
+              page.location = e.target.value;
+              page.pointLabel = e.target.value;
+              saveState();
+            });
+          }
+          if (inpArea) {
+            inpArea.value = page.area || '';
+            inpArea.addEventListener('input', (e) => {
+              page.area = e.target.value;
+              saveState();
+            });
+          }
+
+          // Delete Page
+          card.querySelector('.btn-del-page').addEventListener('click', () => {
+            if (state.pages.length <= 1) {
+              state.pages = [createDefaultPage()];
+            } else {
+              state.pages.splice(pIdx, 1);
+            }
+            saveState();
+            render();
+          });
+
+          // Base Plan Interactive Bindings
+          if (state.basePlan) {
+            if (!page.planView) page.planView = { x: 0, y: 0, scale: 1, pinX: null, pinY: null, locked: false };
+            if (typeof page.planView.locked !== 'boolean') page.planView.locked = false;
+
+            const vp = card.querySelector('.plan-viewport');
+            const stg = card.querySelector('.plan-stage');
+            const img = stg.querySelector('img');
+            const ctrl = bindInteractiveBasePlan(vp, stg, img, page);
+
+            const btnLock = card.querySelector('.btn-toggle-lock');
+            if (btnLock) {
+              btnLock.addEventListener('click', () => {
+                page.planView.locked = !page.planView.locked;
+                saveState();
+                render();
+                showToast(page.planView.locked ? '底圖視角已鎖定（仍可移動標記點）' : '底圖已解鎖（可平移/縮放）');
+              });
+            }
+
+            const zin = card.querySelector('.btn-zoom-in');
+            const zout = card.querySelector('.btn-zoom-out');
+            const zrst = card.querySelector('.btn-zoom-reset');
+            const clr = card.querySelector('.btn-clear-pin');
+            if (zin) zin.addEventListener('click', () => { if (!page.planView.locked) ctrl.zoomBy(1.25); });
+            if (zout) zout.addEventListener('click', () => { if (!page.planView.locked) ctrl.zoomBy(0.8); });
+            if (zrst) zrst.addEventListener('click', () => { if (!page.planView.locked) ctrl.resetView(); });
+            if (clr) clr.addEventListener('click', () => {
+              page.planView.pinX = null;
+              page.planView.pinY = null;
+              saveState();
+              render();
+              showToast('已清除標記點');
+            });
+          }
+
+          // Camera & Gallery Capture -> Open Crop/Zoom Modal
+          const camInput = card.querySelector('.inp-camera');
+          const galInput = card.querySelector('.inp-gallery');
+          let replaceIndexForInput = null;
+
+          card.querySelectorAll('.btn-take-photo').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              replaceIndexForInput = null;
+              camInput.click();
+            });
+          });
+
+          card.querySelectorAll('.btn-pick-gallery').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              replaceIndexForInput = null;
+              galInput.click();
+            });
+          });
+
+          const btnRetakeLatest = card.querySelector('.btn-retake-latest');
+          if (btnRetakeLatest) {
+            btnRetakeLatest.addEventListener('click', () => {
+              replaceIndexForInput = page.photos.length - 1;
+              camInput.click();
+            });
+          }
+
+          async function handleSelectedPhotoFile(file) {
+            if (!file) return;
+            showToast('載入相片中...');
+            try {
+              const rawUrl = await fileToDataUrl(file);
+              openCropModal(pIdx, rawUrl, replaceIndexForInput, null);
+            } catch (err) {
+              console.error(err);
+              showToast('無法讀取相片檔案');
+            }
+          }
+
+          camInput.addEventListener('change', async (e) => {
+            const f = e.target.files && e.target.files[0];
+            camInput.value = '';
+            await handleSelectedPhotoFile(f);
+          });
+
+          galInput.addEventListener('change', async (e) => {
+            const f = e.target.files && e.target.files[0];
+            galInput.value = '';
+            await handleSelectedPhotoFile(f);
+          });
+
+          // Layout Pills
+          card.querySelectorAll('.layout-pill').forEach((pill) => {
+            pill.addEventListener('click', () => {
+              page.layout = pill.dataset.layout;
+              saveState();
+              render();
+            });
+          });
+
+          // Render Photo Slots (Click existing photo to edit or delete)
+          const photoStage = card.querySelector('.photo-stage');
+          if (photoStage) {
+            page.photos.forEach((ph, phIdx) => {
+              const slot = document.createElement('div');
+              slot.className = 'photo-slot';
+              slot.innerHTML = `
+                <img src="${ph.croppedDataUrl}" alt="Photo ${phIdx + 1}" />
+                <span class="photo-slot-badge">#${phIdx + 1}</span>
+                <span class="photo-slot-hint">點擊編輯 / 刪除</span>
+              `;
+              slot.addEventListener('click', () => {
+                openPhotoActionModal(pIdx, phIdx);
+              });
+              photoStage.appendChild(slot);
+            });
+          }
+
+          // Bind OCR Button & Metric Inputs
+          card.querySelector('.btn-run-ocr').addEventListener('click', () => {
+            if (page.photos.length === 0) return;
+            const latestPhoto = page.photos[page.photos.length - 1];
+            runOcrForPage(pIdx, latestPhoto.croppedDataUrl);
+          });
+
+          const inpIll = card.querySelector('.inp-m-ill');
+          const inpCct = card.querySelector('.inp-m-cct');
+          const inpRa = card.querySelector('.inp-m-ra');
+
+          inpIll.value = m.illuminance || '';
+          inpCct.value = m.cct || '';
+          inpRa.value = m.ra || '';
+
+          inpIll.addEventListener('input', (e) => { page.metrics.illuminance = e.target.value; saveState(); });
+          inpCct.addEventListener('input', (e) => { page.metrics.cct = e.target.value; saveState(); });
+          inpRa.addEventListener('input', (e) => { page.metrics.ra = e.target.value; saveState(); });
+
+          container.appendChild(card);
+        });
+
+        // ===== Summary: All Key Plan points overview (UI) =====
+        if (state.basePlan) {
+          const allPts = collectAllPlanPoints();
+          const sumCard = document.createElement('section');
+          sumCard.className = 'card';
+          sumCard.innerHTML = `
+            <div class="card-title">
+              <span>總覽 Key Plan — 所有標記點與 Lux Level</span>
+              <span style="font-size:12px;font-weight:600;color:var(--muted);">${allPts.length} 個標記點</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+              此總覽會匯出為 PDF 最後一頁。各點位置取自各量測頁的標記（鎖定底圖後仍可單獨移動標記點）。
+            </div>
+            <div class="plan-viewport" style="height:280px;margin-bottom:12px;" id="summaryPlanViewport">
+              <div class="plan-stage" id="summaryPlanStage">
+                <img src="${state.basePlan}" alt="Summary Key Plan" id="summaryPlanImg" />
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                <thead>
+                  <tr style="background:#0f172a;color:#fff;">
+                    <th style="padding:8px 10px;text-align:left;">Page</th>
+                    <th style="padding:8px 10px;text-align:left;">Location</th>
+                    <th style="padding:8px 10px;text-align:left;">Area</th>
+                    <th style="padding:8px 10px;text-align:left;">Illuminance</th>
+                    <th style="padding:8px 10px;text-align:left;">CCT</th>
+                    <th style="padding:8px 10px;text-align:left;">Ra</th>
+                  </tr>
+                </thead>
+                <tbody id="summaryPointsBody"></tbody>
+              </table>
+            </div>
+          `;
+          container.appendChild(sumCard);
+
+          const tbody = sumCard.querySelector('#summaryPointsBody');
+          if (allPts.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="padding:12px;color:#94a3b8;text-align:center;">尚未標記任何量測點 — 請在各量測頁的 Key Plan 上點擊放置</td></tr>`;
+          } else {
+            allPts.forEach((pt, i) => {
+              const tr = document.createElement('tr');
+              tr.style.background = i % 2 === 0 ? '#f8fafc' : '#fff';
+              tr.innerHTML = `
+                <td style="padding:8px 10px;font-weight:700;">P${pt.pageNo}</td>
+                <td style="padding:8px 10px;">${escapeHtml(pt.location || '—')}</td>
+                <td style="padding:8px 10px;">${escapeHtml(pt.area || '—')}</td>
+                <td style="padding:8px 10px;font-weight:700;color:#1d4ed8;">${escapeHtml(pt.illuminance || '—')}</td>
+                <td style="padding:8px 10px;">${escapeHtml(pt.cct || '—')}</td>
+                <td style="padding:8px 10px;">${escapeHtml(pt.ra || '—')}</td>
+              `;
+              tbody.appendChild(tr);
+            });
+          }
+
+          // Render all pins on summary plan (fit whole image, no pan needed)
+          const vp = sumCard.querySelector('#summaryPlanViewport');
+          const stg = sumCard.querySelector('#summaryPlanStage');
+          const img = sumCard.querySelector('#summaryPlanImg');
+          const colors = ['#dc2626', '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#4f46e5'];
+
+          function paintSummaryPins() {
+            stg.querySelectorAll('.plan-pin').forEach((el) => el.remove());
+            if (!img.naturalWidth) return;
+            const vw = vp.clientWidth || 320;
+            const vh = vp.clientHeight || 280;
+            const s = Math.min(vw / img.naturalWidth, vh / img.naturalHeight);
+            const ox = (vw - img.naturalWidth * s) / 2;
+            const oy = (vh - img.naturalHeight * s) / 2;
+            stg.style.transform = `translate(${ox}px, ${oy}px) scale(${s})`;
+
+            allPts.forEach((pt, idx) => {
+              const pinEl = document.createElement('div');
+              pinEl.className = 'plan-pin';
+              pinEl.style.pointerEvents = 'none';
+              pinEl.style.cursor = 'default';
+              const color = colors[idx % colors.length];
+              pinEl.innerHTML = `<svg viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="2"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><span class="plan-pin-label" style="background:${color};">${escapeHtml(pt.label)}</span>`;
+              pinEl.style.left = `${pt.pinX * img.naturalWidth}px`;
+              pinEl.style.top = `${pt.pinY * img.naturalHeight}px`;
+              pinEl.style.transform = `translate(-50%, -100%) scale(${1 / Math.max(s, 0.15)})`;
+              pinEl.style.transformOrigin = '50% 100%';
+              stg.appendChild(pinEl);
+            });
+          }
+          img.onload = paintSummaryPins;
+          if (img.complete) paintSummaryPins();
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // ===== Existing Photo Action Modal (Edit / Retake / OCR / Delete) =====
+      const photoActionModal = document.getElementById('photoActionModal');
+
+      function openPhotoActionModal(pageIdx, photoIdx) {
+        actionCtx = { pageIdx, photoIdx };
+        const ph = state.pages[pageIdx].photos[photoIdx];
+        if (!ph) return;
+        document.getElementById('actionThumbPreview').src = ph.croppedDataUrl;
+        photoActionModal.classList.add('open');
+      }
+
+      document.getElementById('btnClosePhotoAction').addEventListener('click', () => {
+        photoActionModal.classList.remove('open');
+      });
+
+      document.getElementById('btnEditPhotoCrop').addEventListener('click', () => {
+        photoActionModal.classList.remove('open');
+        const ph = state.pages[actionCtx.pageIdx].photos[actionCtx.photoIdx];
+        if (!ph) return;
+        openCropModal(actionCtx.pageIdx, ph.rawDataUrl || ph.croppedDataUrl, actionCtx.photoIdx, ph.transform);
+      });
+
+      document.getElementById('btnRetakeThisPhoto').addEventListener('click', () => {
+        photoActionModal.classList.remove('open');
+        const tempInput = document.createElement('input');
+        tempInput.type = 'file';
+        tempInput.accept = 'image/*';
+        tempInput.capture = 'environment';
+        tempInput.onchange = async (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const rawUrl = await fileToDataUrl(f);
+          openCropModal(actionCtx.pageIdx, rawUrl, actionCtx.photoIdx, null);
+        };
+        tempInput.click();
+      });
+
+      document.getElementById('btnRunOcrOnThisPhoto').addEventListener('click', () => {
+        photoActionModal.classList.remove('open');
+        const ph = state.pages[actionCtx.pageIdx].photos[actionCtx.photoIdx];
+        if (!ph) return;
+        runOcrForPage(actionCtx.pageIdx, ph.croppedDataUrl);
+      });
+
+      document.getElementById('btnDeleteThisPhoto').addEventListener('click', () => {
+        photoActionModal.classList.remove('open');
+        const page = state.pages[actionCtx.pageIdx];
+        if (!page) return;
+        page.photos.splice(actionCtx.photoIdx, 1);
+        saveState();
+        render();
+        showToast('已刪除相片');
+      });
+
+      // ===== High-DPI Canvas Helpers for A4 Landscape PDF =====
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function renderSlideTextBlock(text, widthMm, fontSizePt, options = {}) {
+        const pxPerMm = 11.811; // 300 DPI
+        const canvasW = Math.max(20, Math.round(widthMm * pxPerMm));
+        const fontPx = Math.round((fontSizePt / 72) * 300);
+        const lineHeightRatio = options.lineHeightRatio || 1.25;
+        const lineHeightPx = Math.round(fontPx * lineHeightRatio);
+        const maxLines = options.maxLines || 2;
+        const fontWeight = options.bold ? '700' : '400';
+        const fontFamily = `${fontWeight} ${fontPx}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif`;
+
+        const measureCanvas = document.createElement('canvas');
+        const mCtx = measureCanvas.getContext('2d');
+        mCtx.font = fontFamily;
+
+        const rawLines = String(text || '').split(/\r?\n/);
+        const lines = [];
+
+        for (const raw of rawLines) {
+          if (raw === '') {
+            lines.push('');
+            continue;
+          }
+          let current = '';
+          for (const ch of raw) {
+            const test = current + ch;
+            if (mCtx.measureText(test).width > canvasW - 4 && current.length > 0) {
+              lines.push(current);
+              current = ch;
+            } else {
+              current = test;
+            }
+          }
+          if (current) lines.push(current);
+        }
+
+        const clipped = lines.slice(0, maxLines);
+        if (lines.length > maxLines && clipped.length > 0) {
+          clipped[clipped.length - 1] = clipped[clipped.length - 1].replace(/.$/, '…');
+        }
+
+        const totalLines = Math.max(1, clipped.length);
+        const canvasH = Math.max(lineHeightPx, totalLines * lineHeightPx + 4);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = canvasW;
+        canvas.height = canvasH;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        ctx.font = fontFamily;
+        ctx.fillStyle = options.color || '#0f172a';
+        ctx.textBaseline = 'top';
+
+        clipped.forEach((line, i) => {
+          ctx.fillText(line, 0, i * lineHeightPx + 2);
+        });
+
+        return {
+          dataUrl: canvas.toDataURL('image/png'),
+          heightMm: canvasH / pxPerMm
+        };
+      }
+
+      function drawFittedPhoto(doc, dataUrl, boxX, boxY, boxW, boxH, options = {}) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const pxPerMm = 7.5;
+            const cw = Math.max(20, Math.round(boxW * pxPerMm));
+            const ch = Math.max(20, Math.round(boxH * pxPerMm));
+            const radiusPx = Math.round((options.radiusMm ?? 2.2) * pxPerMm);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = cw;
+            canvas.height = ch;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = options.bg || '#ffffff';
+            roundRectPath(ctx, 0, 0, cw, ch, radiusPx);
+            ctx.fill();
+
+            ctx.save();
+            roundRectPath(ctx, 0, 0, cw, ch, radiusPx);
+            ctx.clip();
+
+            const imgRatio = img.width / img.height;
+            const boxRatio = cw / ch;
+            let drawW, drawH, drawX, drawY;
+
+            if (options.fit === 'cover') {
+              if (imgRatio > boxRatio) {
+                drawH = ch;
+                drawW = ch * imgRatio;
+              } else {
+                drawW = cw;
+                drawH = cw / imgRatio;
+              }
+            } else {
+              if (imgRatio > boxRatio) {
+                drawW = cw;
+                drawH = cw / imgRatio;
+              } else {
+                drawH = ch;
+                drawW = ch * imgRatio;
+              }
+            }
+            drawX = (cw - drawW) / 2;
+            drawY = (ch - drawH) / 2;
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            ctx.restore();
+
+            if (options.border !== false) {
+              ctx.strokeStyle = options.borderColor || '#cbd5e1';
+              ctx.lineWidth = Math.max(1.5, Math.round(0.28 * pxPerMm));
+              roundRectPath(ctx, 1, 1, cw - 2, ch - 2, radiusPx);
+              ctx.stroke();
+            }
+
+            const jpgUrl = canvas.toDataURL('image/jpeg', 0.84);
+            doc.addImage(jpgUrl, 'JPEG', boxX, boxY, boxW, boxH);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = dataUrl;
+        });
+      }
+
+      function drawPinOnCtx(ctx, img, pinX, pinY, label, scale, color) {
+        if (pinX == null || pinY == null) return;
+        const px = pinX * img.naturalWidth;
+        const py = pinY * img.naturalHeight;
+        const r = 9 / scale;
+        const fill = color || '#dc2626';
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2 / scale;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const text = (label || '').trim();
+        if (!text) return;
+        const fontPx = 11 / scale;
+        ctx.font = `700 ${fontPx}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const padX = 4 / scale;
+        const padY = 2 / scale;
+        const tw = ctx.measureText(text).width;
+        const boxW = tw + padX * 2;
+        const boxH = fontPx + padY * 2;
+        const bx = px - boxW / 2;
+        const by = py + r + 3 / scale;
+        ctx.fillStyle = fill;
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1 / scale;
+        ctx.strokeRect(bx, by, boxW, boxH);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, px, by + padY);
+      }
+
+      function renderBasePlanSnapshotWithPin(basePlanUrl, planView, pinLabel) {
+        return new Promise((resolve) => {
+          if (!basePlanUrl) return resolve(null);
+          const img = new Image();
+          img.onload = () => {
+            const vw = 320;
+            const vh = 230;
+            const outScale = 3;
+            const canvas = document.createElement('canvas');
+            canvas.width = vw * outScale;
+            canvas.height = vh * outScale;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const t = planView || { x: 0, y: 0, scale: 1, pinX: null, pinY: null };
+            ctx.save();
+            ctx.scale(outScale, outScale);
+            ctx.translate(t.x || 0, t.y || 0);
+            ctx.scale(t.scale || 1, t.scale || 1);
+            ctx.drawImage(img, 0, 0);
+            if (t.pinX !== null && t.pinY !== null) {
+              drawPinOnCtx(ctx, img, t.pinX, t.pinY, pinLabel, t.scale || 1, '#dc2626');
+            }
+            ctx.restore();
+            resolve(canvas.toDataURL('image/jpeg', 0.92));
+          };
+          img.onerror = () => resolve(null);
+          img.src = basePlanUrl;
+        });
+      }
+
+      /** Fit entire base plan + all pins into one snapshot (for summary page) */
+      function renderAllPinsKeyPlanSnapshot(basePlanUrl, points) {
+        return new Promise((resolve) => {
+          if (!basePlanUrl) return resolve(null);
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 1400;
+            const maxH = 1000;
+            const s = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 2.5);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.naturalWidth * s);
+            canvas.height = Math.round(img.naturalHeight * s);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const colors = ['#dc2626', '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#4f46e5'];
+            (points || []).forEach((pt, idx) => {
+              if (pt.pinX == null || pt.pinY == null) return;
+              const px = pt.pinX * canvas.width;
+              const py = pt.pinY * canvas.height;
+              const color = colors[idx % colors.length];
+              const r = Math.max(7, Math.min(canvas.width, canvas.height) * 0.012);
+              ctx.fillStyle = color;
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(px, py, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              const label = (pt.label || `P${idx + 1}`).trim();
+              const fontPx = Math.max(12, Math.min(canvas.width, canvas.height) * 0.018);
+              ctx.font = `700 ${fontPx}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              const padX = 5;
+              const padY = 3;
+              const tw = ctx.measureText(label).width;
+              const boxW = tw + padX * 2;
+              const boxH = fontPx + padY * 2;
+              let bx = px - boxW / 2;
+              let by = py + r + 4;
+              if (bx < 2) bx = 2;
+              if (bx + boxW > canvas.width - 2) bx = canvas.width - boxW - 2;
+              if (by + boxH > canvas.height - 2) by = py - r - boxH - 4;
+              ctx.fillStyle = color;
+              ctx.fillRect(bx, by, boxW, boxH);
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.2;
+              ctx.strokeRect(bx, by, boxW, boxH);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(label, bx + boxW / 2, by + padY);
+            });
+
+            resolve(canvas.toDataURL('image/jpeg', 0.92));
+          };
+          img.onerror = () => resolve(null);
+          img.src = basePlanUrl;
+        });
+      }
+
+      function collectAllPlanPoints() {
+        return state.pages.map((p, i) => {
+          const m = p.metrics || {};
+          let lx = '';
+          if (m.illuminance) {
+            const match = String(m.illuminance).match(/\d+(?:\.\d+)?/);
+            lx = match ? `${match[0]} lx` : String(m.illuminance);
+          }
+          const loc = p.location || p.pointLabel || '';
+          const label = lx ? `P${i + 1} ${lx}` : `P${i + 1}`;
+          return {
+            pageNo: i + 1,
+            pinX: p.planView ? p.planView.pinX : null,
+            pinY: p.planView ? p.planView.pinY : null,
+            illuminance: m.illuminance || '',
+            cct: m.cct || '',
+            ra: m.ra || '',
+            location: loc,
+            area: p.area || '',
+            label
+          };
+        }).filter((pt) => pt.pinX != null && pt.pinY != null);
+      }
+
+      // ===== Build A4 Portrait PDF Document =====
+      async function buildPdfDocument() {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          throw new Error('jsPDF 尚未載入完成');
+        }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4'
+        });
+
+        const pageW = 210;
+        const pageH = 297;
+        const marginX = 12;
+        const topY = 11;
+        const contentW = pageW - marginX * 2;
+        const hasBasePlan = Boolean(state.basePlan);
+        const photoBg = '#ffffff';
+        const radius = 0; // square corners
+
+        for (let i = 0; i < state.pages.length; i++) {
+          if (i > 0) doc.addPage('a4', 'portrait');
+          const p = state.pages[i];
+          const m = p.metrics || { illuminance: '', cct: '', ra: '' };
+          const pageLabel = `第 ${i + 1} 頁 / 共 ${state.pages.length} 頁`;
+
+          // Header
+          const projTitle = state.projectName ? `Project: ${state.projectName}` : 'Project: Lux Measurement Report';
+          const titleBlock = renderSlideTextBlock(projTitle, contentW * 0.68, 13, {
+            bold: true, color: '#0f172a', maxLines: 2
+          });
+          doc.addImage(titleBlock.dataUrl, 'PNG', marginX, topY, contentW * 0.68, titleBlock.heightMm);
+
+          const pageNoBlock = renderSlideTextBlock(pageLabel, contentW * 0.3, 10, {
+            bold: true, color: '#0f172a', maxLines: 1
+          });
+          doc.addImage(pageNoBlock.dataUrl, 'PNG', marginX + contentW * 0.70, topY, contentW * 0.3, pageNoBlock.heightMm);
+
+          const loc = p.location || p.pointLabel || '';
+          const area = p.area || '';
+          const metaLine = [
+            `Date: ${state.date || '—'}`,
+            loc ? `Location: ${loc}` : '',
+            area ? `Area: ${area}` : ''
+          ].filter(Boolean).join('   |   ');
+          const subBlock = renderSlideTextBlock(metaLine, contentW, 9, {
+            bold: false, color: '#475569', maxLines: 2
+          });
+          const subY = topY + Math.max(titleBlock.heightMm, pageNoBlock.heightMm) + 1.5;
+          doc.addImage(subBlock.dataUrl, 'PNG', marginX, subY, contentW, subBlock.heightMm);
+          let y = subY + subBlock.heightMm + 4;
+
+          // Photos — compact area
+          const photos = (p.photos || []).slice(0, 4);
+          const effectiveLayout = getEffectiveLayoutClass(p);
+          const photoAreaH = photos.length === 0 ? 40 : (photos.length <= 2 ? 95 : 120);
+          const photoAreaW = contentW;
+
+          if (photos.length === 0) {
+            doc.setDrawColor(203, 213, 225);
+            doc.setFillColor(255, 255, 255);
+            doc.rect(marginX, y, photoAreaW, photoAreaH, 'S');
+            const noPhotoTxt = renderSlideTextBlock('No Measurement Photo', photoAreaW, 10, {
+              color: '#94a3b8', maxLines: 1
+            });
+            doc.addImage(noPhotoTxt.dataUrl, 'PNG', marginX + 8, y + photoAreaH / 2 - 3, photoAreaW - 16, noPhotoTxt.heightMm);
+          } else if (photos.length === 1 || effectiveLayout === 'layout-1') {
+            await drawFittedPhoto(doc, photos[0].croppedDataUrl, marginX, y, photoAreaW, photoAreaH, {
+              fit: 'contain', bg: photoBg, radiusMm: radius, border: true
+            });
+          } else if (photos.length === 2 || effectiveLayout === 'layout-2') {
+            const cellW = (photoAreaW - 2) / 2;
+            for (let k = 0; k < Math.min(2, photos.length); k++) {
+              await drawFittedPhoto(doc, photos[k].croppedDataUrl, marginX + k * (cellW + 2), y, cellW, photoAreaH, {
+                fit: 'contain', bg: photoBg, radiusMm: radius, border: true
+              });
+            }
+          } else if (photos.length === 3 || effectiveLayout === 'layout-3-main') {
+            const leftW = photoAreaW * 0.55;
+            const rightW = photoAreaW - leftW - 2;
+            const rightH = (photoAreaH - 2) / 2;
+            await drawFittedPhoto(doc, photos[0].croppedDataUrl, marginX, y, leftW, photoAreaH, {
+              fit: 'contain', bg: photoBg, radiusMm: radius, border: true
+            });
+            await drawFittedPhoto(doc, photos[1].croppedDataUrl, marginX + leftW + 2, y, rightW, rightH, {
+              fit: 'contain', bg: photoBg, radiusMm: radius, border: true
+            });
+            if (photos[2]) {
+              await drawFittedPhoto(doc, photos[2].croppedDataUrl, marginX + leftW + 2, y + rightH + 2, rightW, rightH, {
+                fit: 'contain', bg: photoBg, radiusMm: radius, border: true
+              });
+            }
+          } else {
+            const cellW = (photoAreaW - 2) / 2;
+            const cellH = (photoAreaH - 2) / 2;
+            for (let k = 0; k < Math.min(4, photos.length); k++) {
+              const col = k % 2;
+              const row = Math.floor(k / 2);
+              await drawFittedPhoto(doc, photos[k].croppedDataUrl,
+                marginX + col * (cellW + 2), y + row * (cellH + 2), cellW, cellH,
+                { fit: 'contain', bg: photoBg, radiusMm: radius, border: true });
+            }
+          }
+          y += photoAreaH + 5;
+
+          // Measurement Result — compact 2x2
+          const resultH = 42;
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(147, 197, 253);
+          doc.setLineWidth(0.35);
+          doc.rect(marginX, y, contentW, resultH, 'FD');
+
+          const padX = 4;
+          let curY = y + 3;
+          const resHead = renderSlideTextBlock('Measurement Result', contentW - padX * 2, 10, {
+            bold: true, color: '#0f172a', maxLines: 1
+          });
+          doc.addImage(resHead.dataUrl, 'PNG', marginX + padX, curY, contentW - padX * 2, resHead.heightMm);
+          curY += resHead.heightMm + 2;
+
+          const rows = [
+            { label: 'Illuminance:', value: m.illuminance || '' },
+            { label: 'CCT:', value: m.cct || '' },
+            { label: 'CRI (Ra):', value: m.ra || '' }
+          ];
+          const gridGap = 2.5;
+          const cellW = (contentW - padX * 2 - gridGap * 2) / 3;
+          const cellH = (y + resultH - curY - 3);
+
+          for (let idx = 0; idx < rows.length; idx++) {
+            const item = rows[idx];
+            const col = idx;
+            const cx = marginX + padX + col * (cellW + gridGap);
+            const cy = curY;
+            const valStr = String(item.value || '').trim();
+            const isErrorVal = valStr.toUpperCase() === 'ERROR';
+            if (isErrorVal) {
+              doc.setFillColor(254, 242, 242);
+              doc.setDrawColor(248, 113, 113);
+            } else {
+              doc.setFillColor(255, 255, 255);
+              doc.setDrawColor(203, 213, 225);
+            }
+            doc.rect(cx, cy, cellW, cellH, 'FD');
+            const lblBlock = renderSlideTextBlock(item.label, cellW - 4, 7.5, {
+              bold: true, color: '#64748b', maxLines: 1
+            });
+            doc.addImage(lblBlock.dataUrl, 'PNG', cx + 2, cy + 1.5, cellW - 4, lblBlock.heightMm);
+            const displayVal = valStr || '—';
+            const valBlock = renderSlideTextBlock(displayVal, cellW - 4, 10, {
+              bold: true, color: isErrorVal ? '#dc2626' : '#0f172a', maxLines: 2
+            });
+            doc.addImage(valBlock.dataUrl, 'PNG', cx + 2, cy + 1.5 + lblBlock.heightMm + 0.8, cellW - 4, valBlock.heightMm);
+          }
+          y += resultH + 5;
+
+          // Key Plan at bottom (if available)
+          if (hasBasePlan) {
+            const kpH = Math.min(78, pageH - y - 10);
+            const kpLabel = renderSlideTextBlock('KEY PLAN（標記顯示本頁 Illuminance）', contentW, 8, {
+              bold: true, color: '#475569', maxLines: 1
+            });
+            doc.addImage(kpLabel.dataUrl, 'PNG', marginX, y, contentW, kpLabel.heightMm);
+            y += kpLabel.heightMm + 1;
+
+            let pinLabel = '';
+            if (m.illuminance) {
+              pinLabel = String(m.illuminance).match(/\d+(?:\.\d+)?/) ? `${String(m.illuminance).match(/\d+(?:\.\d+)?/)[0]} lx` : String(m.illuminance);
+            } else {
+              pinLabel = `P${i + 1}`;
+            }
+            const kpSnap = await renderBasePlanSnapshotWithPin(state.basePlan, p.planView, pinLabel);
+            if (kpSnap) {
+              await drawFittedPhoto(doc, kpSnap, marginX, y, contentW, kpH, {
+                fit: 'contain', bg: '#ffffff', radiusMm: 0, border: true, borderColor: '#cbd5e1'
+              });
+            }
+          }
+        }
+
+
+        // ===== Final Summary Page: All Key Plan points + lux levels =====
+        if (hasBasePlan) {
+          const allPoints = collectAllPlanPoints();
+          doc.addPage('a4', 'portrait');
+
+          const sumTitle = renderSlideTextBlock(
+            state.projectName ? `Key Plan Summary — ${state.projectName}` : 'Key Plan Summary — All Measurement Points',
+            contentW, 13, { bold: true, color: '#0f172a', maxLines: 2 }
+          );
+          doc.addImage(sumTitle.dataUrl, 'PNG', marginX, topY, contentW, sumTitle.heightMm);
+          let sy = topY + sumTitle.heightMm + 2;
+
+          const sumMeta = renderSlideTextBlock(
+            `Date: ${state.date || '—'}   |   Total Points: ${allPoints.length}   |   Pages: ${state.pages.length}`,
+            contentW, 9, { bold: false, color: '#475569', maxLines: 1 }
+          );
+          doc.addImage(sumMeta.dataUrl, 'PNG', marginX, sy, contentW, sumMeta.heightMm);
+          sy += sumMeta.heightMm + 3;
+
+          const tableH = Math.min(90, 18 + allPoints.length * 7);
+          const mapH = Math.min(pageH - sy - tableH - 14, 150);
+
+          if (allPoints.length === 0) {
+            const emptyTxt = renderSlideTextBlock('尚未在任何量測頁標記 Key Plan 位置', contentW, 11, {
+              color: '#94a3b8', maxLines: 2
+            });
+            doc.addImage(emptyTxt.dataUrl, 'PNG', marginX, sy + 20, contentW, emptyTxt.heightMm);
+          } else {
+            const summarySnap = await renderAllPinsKeyPlanSnapshot(state.basePlan, allPoints);
+            if (summarySnap) {
+              await drawFittedPhoto(doc, summarySnap, marginX, sy, contentW, mapH, {
+                fit: 'contain', bg: '#ffffff', radiusMm: 0, border: true, borderColor: '#cbd5e1'
+              });
+            }
+            sy += mapH + 5;
+
+            // Legend / table of all points
+            const head = renderSlideTextBlock('All Measurement Points & Lux Levels', contentW, 10, {
+              bold: true, color: '#0f172a', maxLines: 1
+            });
+            doc.addImage(head.dataUrl, 'PNG', marginX, sy, contentW, head.heightMm);
+            sy += head.heightMm + 2;
+
+            const colW = [18, 42, 42, 48, 36]; // page, location, area, illuminance, cct
+            const headers = ['Page', 'Location', 'Area', 'Illuminance', 'CCT'];
+            const rowH = 7;
+            // header row
+            doc.setFillColor(15, 23, 42);
+            doc.rect(marginX, sy, contentW, rowH, 'F');
+            let hx = marginX;
+            for (let c = 0; c < headers.length; c++) {
+              const hb = renderSlideTextBlock(headers[c], colW[c] - 2, 8, {
+                bold: true, color: '#ffffff', maxLines: 1
+              });
+              doc.addImage(hb.dataUrl, 'PNG', hx + 1, sy + 1.2, colW[c] - 2, hb.heightMm);
+              hx += colW[c];
+            }
+            sy += rowH;
+
+            for (let i = 0; i < allPoints.length; i++) {
+              if (sy + rowH > pageH - 12) {
+                doc.addPage('a4', 'portrait');
+                sy = topY;
+              }
+              const pt = allPoints[i];
+              if (i % 2 === 0) {
+                doc.setFillColor(248, 250, 252);
+                doc.rect(marginX, sy, contentW, rowH, 'F');
+              }
+              doc.setDrawColor(226, 232, 240);
+              doc.setLineWidth(0.2);
+              doc.rect(marginX, sy, contentW, rowH, 'S');
+
+              const cells = [
+                `P${pt.pageNo}`,
+                pt.location || '—',
+                pt.area || '—',
+                pt.illuminance || '—',
+                pt.cct || '—'
+              ];
+              let cx = marginX;
+              for (let c = 0; c < cells.length; c++) {
+                const cb = renderSlideTextBlock(cells[c], colW[c] - 2, 8, {
+                  bold: c === 0 || c === 3, color: '#0f172a', maxLines: 1
+                });
+                doc.addImage(cb.dataUrl, 'PNG', cx + 1, sy + 1.2, colW[c] - 2, cb.heightMm);
+                cx += colW[c];
+              }
+              sy += rowH;
+            }
+          }
+        }
+
+
+        const safeName = (state.projectName || 'Lux_Measurement_Report').replace(/[^\w\u4e00-\u9fa5\-]+/g, '_');
+        const filename = `${safeName}_${state.date || 'report'}.pdf`;
+        return { doc, filename };
+      }
+
+      // ===== Export PDF Button =====
+      document.getElementById('btnExportPdf').addEventListener('click', async () => {
+        try {
+          showToast('正在產生 A4 直向 PDF 報告...');
+          const { doc, filename } = await buildPdfDocument();
+          doc.save(filename);
+          showToast('PDF 報告已匯出下載！');
+        } catch (err) {
+          console.error(err);
+          showToast('匯出 PDF 時發生錯誤');
+        }
+      });
+
+
+
+      // ===== Global Event Bindings =====
+      document.getElementById('projectName').addEventListener('input', (e) => {
+        state.projectName = e.target.value;
+        saveState();
+        // Sync top banners without full re-render losing focus
+        document.querySelectorAll('.page-sync-banner').forEach((banner) => {
+          const strongs = banner.querySelectorAll('strong');
+          if (strongs[0]) strongs[0].textContent = state.projectName || '（未填寫專案名稱）';
+        });
+      });
+
+      document.getElementById('projectDate').addEventListener('input', (e) => {
+        state.date = e.target.value;
+        saveState();
+        document.querySelectorAll('.page-sync-banner').forEach((banner) => {
+          const strongs = banner.querySelectorAll('strong');
+          if (strongs[1]) strongs[1].textContent = state.date || '—';
+        });
+      });
+
+      // Base Plan Local Upload
+      const basePlanInput = document.getElementById('basePlanInput');
+      document.getElementById('btnUploadPlan').addEventListener('click', () => basePlanInput.click());
+      basePlanInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        basePlanInput.value = '';
+        if (!file) return;
+        showToast('正在載入底圖...');
+        try {
+          state.basePlan = await fileToDataUrl(file);
+          state.pages.forEach((p) => {
+            p.planView = { x: 0, y: 0, scale: 1, pinX: null, pinY: null, locked: false };
+          });
+          saveState();
+          render();
+          showToast('底圖已匯入！可在下方量測頁點擊標記位置');
+        } catch (err) {
+          console.error(err);
+          showToast('底圖讀取失敗');
+        }
+      });
+
+      document.getElementById('btnClearPlan').addEventListener('click', () => {
+        state.basePlan = null;
+        saveState();
+        render();
+        showToast('已移除底圖');
+      });
+
+      // Add New Page
+      document.getElementById('btnAddPage').addEventListener('click', () => {
+        state.pages.push(createDefaultPage());
+        saveState();
+        render();
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        showToast(`已新增第 ${state.pages.length} 頁`);
+      });
+
+
+      // Confirm Reset Modal Controls (No confirm())
+      const confirmResetModal = document.getElementById('confirmResetModal');
+      document.getElementById('btnResetAll').addEventListener('click', () => confirmResetModal.classList.add('open'));
+      document.getElementById('btnCloseConfirmReset').addEventListener('click', () => confirmResetModal.classList.remove('open'));
+      document.getElementById('btnCancelReset').addEventListener('click', () => confirmResetModal.classList.remove('open'));
+      document.getElementById('btnConfirmReset').addEventListener('click', () => {
+        confirmResetModal.classList.remove('open');
+        localStorage.removeItem(STORAGE_KEY);
+        state = {
+          projectName: '',
+          date: new Date().toISOString().slice(0, 10),
+          basePlan: null,
+          pages: [createDefaultPage()]
+        };
+        saveState();
+        render();
+        showToast('已清空所有量測資料');
+      });
+
+      loadState();
+      render();
+    })();
+  </script>
+</body>
+</html>
